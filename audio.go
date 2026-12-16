@@ -482,6 +482,12 @@ func listAudioDevices(ctx context.Context, ffmpeg string) ([]audioDevice, error)
 
 const maxCaptureSeconds = 60
 
+// captureOutput is how every recording is written: a 24-bit WAV, with the
+// device's own sample rate and channel count.
+func captureOutput(seconds float64, file string) []string {
+	return []string{"-t", strconv.FormatFloat(seconds, 'f', 1, 64), "-c:a", "pcm_s24le", file}
+}
+
 // captureAudio records seconds from device into file (24-bit WAV).
 func captureAudio(ctx context.Context, ffmpeg, device string, seconds float64, file string) error {
 	if seconds <= 0 || seconds > maxCaptureSeconds {
@@ -496,7 +502,7 @@ func captureAudio(ctx context.Context, ffmpeg, device string, seconds float64, f
 	ctx, cancel := context.WithTimeout(ctx, time.Duration(seconds+20)*time.Second)
 	defer cancel()
 	args := append([]string{"-hide_banner", "-loglevel", "error", "-nostdin", "-y"}, ffmpegInput(device)...)
-	args = append(args, "-t", strconv.FormatFloat(seconds, 'f', 1, 64), "-c:a", "pcm_s24le", file)
+	args = append(args, captureOutput(seconds, file)...)
 	out, err := exec.CommandContext(ctx, ffmpeg, args...).CombinedOutput()
 	if err != nil {
 		msg := strings.TrimSpace(string(out))
