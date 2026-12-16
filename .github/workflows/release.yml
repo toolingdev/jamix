@@ -62,6 +62,13 @@ jobs:
         run: |
           lipo -info out/ffmpeg
           JAMIX_FFMPEG="$PWD/out/ffmpeg" go test -count=1 -run TestBundledFFmpeg -v ./...
+      - name: Build jamix for both kinds of Mac
+        run: |
+          GOOS=darwin GOARCH=arm64 go build -trimpath -ldflags="-s -w" -o arm .
+          GOOS=darwin GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o x86 .
+          lipo -create -output out/jamix arm x86
+          codesign --force --sign - out/jamix
+          out/jamix --version
       - uses: actions/upload-artifact@v4
         with:
           name: ffmpeg-mac
@@ -92,7 +99,7 @@ jobs:
 
   package:
     needs: [test, check-ffmpeg-windows, ffmpeg-mac, ffmpeg-linux]
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
@@ -106,15 +113,10 @@ jobs:
       - name: Build and pack
         run: |
           set -euo pipefail
-          B='-trimpath -ldflags=-s -w'
           mkdir -p dist/w dist/m dist/l dist/la
           GOOS=windows GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o dist/w/jamix.exe .
           GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o dist/l/jamix .
           GOOS=linux GOARCH=arm64 go build -trimpath -ldflags="-s -w" -o dist/la/jamix .
-          GOOS=darwin GOARCH=arm64 go build -trimpath -ldflags="-s -w" -o arm .
-          GOOS=darwin GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o x86 .
-          lipo -create -output dist/m/jamix arm x86
-          codesign --force --sign - dist/m/jamix
           for d in w m l la; do cp README.md INSTALL.md PLAYBOOK.md LICENSE dist/$d/; done
           cp ff/ffmpeg-windows/* dist/w/
           cp ff/ffmpeg-mac/* dist/m/
@@ -130,8 +132,8 @@ jobs:
           ver=$(grep -m1 '^VERSION=' packaging/build-ffmpeg.sh | cut -d= -f2)
           sha=$(grep -m1 '^SHA256=' packaging/build-ffmpeg.sh | cut -d= -f2)
           curl -fsSL -o dist/ffmpeg-$ver-source.tar.xz "${url/\$VERSION/$ver}"
-          echo "$sha  dist/ffmpeg-$ver-source.tar.xz" | shasum -a 256 -c -
-          (cd dist && shasum -a 256 jamix-windows.zip jamix-mac.zip jamix-linux.tar.gz jamix-linux-arm64.tar.gz > SHA256SUMS.txt && cat SHA256SUMS.txt && ls -la)
+          echo "$sha  dist/ffmpeg-$ver-source.tar.xz" | sha256sum -c -
+          (cd dist && sha256sum jamix-windows.zip jamix-mac.zip jamix-linux.tar.gz jamix-linux-arm64.tar.gz > SHA256SUMS.txt && cat SHA256SUMS.txt && ls -la)
       - uses: actions/upload-artifact@v4
         with:
           name: downloads

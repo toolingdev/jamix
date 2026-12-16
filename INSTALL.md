@@ -2,7 +2,7 @@
 
 A person has asked you to set up jamix for them. They are probably not technical. Do the steps yourself where you can, and tell them in plain words what you did. Ask them only for things you cannot find out.
 
-jamix is one program. It needs no installer, no account and no other software, except ffmpeg for the listening tools (optional).
+jamix is one program. It needs no installer, no account and no other software.
 
 ## 1. Get the program
 
@@ -12,9 +12,9 @@ Download the file for their computer from the latest release at https://github.c
 |---|---|---|
 | Windows | `jamix-windows.zip` | `C:\jamix` |
 | Mac | `jamix-mac.zip` | `~/jamix-app` |
-| Linux | `jamix-linux.tar.gz` | `~/jamix-app` |
+| Linux | `jamix-linux.tar.gz` (Intel/AMD) or `jamix-linux-arm64.tar.gz` (ARM, Raspberry Pi) | `~/jamix-app` |
 
-ffmpeg is only needed for the listening tools. `jamix setup` says whether it found one. If not: on Windows run `winget install ffmpeg`, on a Mac `brew install ffmpeg`, on Linux install the `ffmpeg` package; or put the ffmpeg program in the same folder as jamix.
+Each download includes a small ffmpeg next to jamix for the listening tools. Keep the files together in one folder; jamix finds it there by itself. Do not install another ffmpeg for jamix, and do not remove one the person already has.
 
 If there is no release for their computer, and Go 1.24 or newer is installed, build it: `go build -o jamix .` in a copy of the repository.
 

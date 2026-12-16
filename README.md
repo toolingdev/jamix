@@ -31,7 +31,7 @@ The agent also gets a [playbook](PLAYBOOK.md): check mutes first, fix the stream
 - A Behringer WING on the same network as your computer. Tested on the full-size WING; the Compact and Rack use the same protocol but are untested.
 - A computer at the sound desk: Windows, Mac or Linux.
 - An AI app that supports MCP servers (for example Claude Desktop or Claude Code).
-- For the listening tools: the console's USB cable plugged into the computer, and [ffmpeg](https://ffmpeg.org). jamix finds ffmpeg if it sits in the same folder, and tells you how to get it if it is missing.
+- For the listening tools: the console's USB cable plugged into the computer. Every download brings its own small [ffmpeg](https://ffmpeg.org) for recording, so there is nothing else to install. If you already have ffmpeg, yours is left alone.
 
 ## Getting started
 
@@ -123,3 +123,7 @@ The tests run against a fake console built from the protocol document, so no har
 ## License
 
 Apache-2.0. "Behringer" and "WING" are trademarks of their owner, used here only to say what jamix works with.
+
+## The ffmpeg in the downloads
+
+The downloads include a small build of [FFmpeg](https://ffmpeg.org), which jamix runs as a separate program to record audio. It is licensed under the LGPL 2.1 or later; its licence and a notice saying exactly how it was built are next to it in the download, and its source is attached to each release. `packaging/build-ffmpeg.sh` builds it, and the release build checks it against everything jamix asks of it.
