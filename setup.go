@@ -81,7 +81,7 @@ func ffmpegHowTo() string {
 	case "darwin":
 		return "To add it: put the ffmpeg program in the same folder as jamix, or run: brew install ffmpeg"
 	}
-	return "To add it, install the ffmpeg package (for example: sudo apt install ffmpeg)."
+	return "To add it: put the ffmpeg program in the same folder as jamix, or install the ffmpeg package (for example: sudo apt install ffmpeg)."
 }
 
 // claudeDesktopConfig is where Claude Desktop keeps its MCP servers, or ""

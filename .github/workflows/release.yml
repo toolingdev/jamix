@@ -1,7 +1,7 @@
 name: release
 
-# Builds the downloads: jamix for Windows, Mac and Linux, with the small
-# ffmpeg next to it on Windows and Mac. Run by hand to try it; pushing a
+# Builds the downloads: jamix for Windows, Mac and Linux, each with the
+# small ffmpeg next to it. Run by hand to try it; pushing a
 # version tag (v1.2.3) also publishes the release.
 
 on:
@@ -67,8 +67,31 @@ jobs:
           name: ffmpeg-mac
           path: out/
 
+  ffmpeg-linux:
+    strategy:
+      matrix:
+        include:
+          - { arch: amd64, runner: ubuntu-22.04 }
+          - { arch: arm64, runner: ubuntu-22.04-arm }
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: sudo apt-get update && sudo apt-get install -y libasound2-dev
+      - run: packaging/build-ffmpeg.sh linux out
+      - name: Check ffmpeg against what jamix needs
+        run: |
+          ldd out/ffmpeg
+          JAMIX_FFMPEG="$PWD/out/ffmpeg" go test -count=1 -run TestBundledFFmpeg -v ./...
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ffmpeg-linux-${{ matrix.arch }}
+          path: out/
+
   package:
-    needs: [test, check-ffmpeg-windows, ffmpeg-mac]
+    needs: [test, check-ffmpeg-windows, ffmpeg-mac, ffmpeg-linux]
     runs-on: macos-latest
     permissions:
       contents: write
@@ -84,27 +107,31 @@ jobs:
         run: |
           set -euo pipefail
           B='-trimpath -ldflags=-s -w'
-          mkdir -p dist/w dist/m dist/l
+          mkdir -p dist/w dist/m dist/l dist/la
           GOOS=windows GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o dist/w/jamix.exe .
           GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o dist/l/jamix .
+          GOOS=linux GOARCH=arm64 go build -trimpath -ldflags="-s -w" -o dist/la/jamix .
           GOOS=darwin GOARCH=arm64 go build -trimpath -ldflags="-s -w" -o arm .
           GOOS=darwin GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o x86 .
           lipo -create -output dist/m/jamix arm x86
           codesign --force --sign - dist/m/jamix
-          for d in w m l; do cp README.md INSTALL.md PLAYBOOK.md LICENSE dist/$d/; done
+          for d in w m l la; do cp README.md INSTALL.md PLAYBOOK.md LICENSE dist/$d/; done
           cp ff/ffmpeg-windows/* dist/w/
           cp ff/ffmpeg-mac/* dist/m/
-          chmod +x dist/m/ffmpeg dist/m/jamix dist/l/jamix
+          cp ff/ffmpeg-linux-amd64/* dist/l/
+          cp ff/ffmpeg-linux-arm64/* dist/la/
+          chmod +x dist/m/ffmpeg dist/m/jamix dist/l/jamix dist/l/ffmpeg dist/la/jamix dist/la/ffmpeg
           (cd dist/w && zip -q -9 ../jamix-windows.zip *)
           (cd dist/m && zip -q -9 ../jamix-mac.zip *)
           tar -czf dist/jamix-linux.tar.gz -C dist/l .
+          tar -czf dist/jamix-linux-arm64.tar.gz -C dist/la .
           # the ffmpeg source goes out with the program built from it
           url=$(grep -m1 '^URL=' packaging/build-ffmpeg.sh | cut -d= -f2)
           ver=$(grep -m1 '^VERSION=' packaging/build-ffmpeg.sh | cut -d= -f2)
           sha=$(grep -m1 '^SHA256=' packaging/build-ffmpeg.sh | cut -d= -f2)
           curl -fsSL -o dist/ffmpeg-$ver-source.tar.xz "${url/\$VERSION/$ver}"
           echo "$sha  dist/ffmpeg-$ver-source.tar.xz" | shasum -a 256 -c -
-          (cd dist && shasum -a 256 jamix-windows.zip jamix-mac.zip jamix-linux.tar.gz > SHA256SUMS.txt && cat SHA256SUMS.txt && ls -la)
+          (cd dist && shasum -a 256 jamix-windows.zip jamix-mac.zip jamix-linux.tar.gz jamix-linux-arm64.tar.gz > SHA256SUMS.txt && cat SHA256SUMS.txt && ls -la)
       - uses: actions/upload-artifact@v4
         with:
           name: downloads

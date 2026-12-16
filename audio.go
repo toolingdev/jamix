@@ -419,7 +419,46 @@ func ffmpegInput(device string) []string {
 	if device == "" {
 		device = "default"
 	}
-	return []string{"-f", "pulse", "-i", device}
+	return []string{"-f", "alsa", "-i", device}
+}
+
+var (
+	alsaCard = regexp.MustCompile(`^\s*(\d+)\s+\[(\S+)\s*\]:\s*(.+)$`)
+	alsaPCM  = regexp.MustCompile(`^(\d+)-(\d+):\s*([^:]*):.*capture`)
+)
+
+// alsaDevices turns /proc/asound/cards and /proc/asound/pcm into the
+// inputs Linux can record from. "plughw" lets ALSA convert formats, and
+// naming the card (not its number) survives a reboot.
+func alsaDevices(cards, pcm string) []audioDevice {
+	type card struct{ id, name string }
+	byNum := map[string]card{}
+	for _, ln := range strings.Split(cards, "\n") {
+		if m := alsaCard.FindStringSubmatch(ln); m != nil {
+			n := m[3]
+			if i := strings.Index(n, " - "); i >= 0 {
+				n = n[i+3:]
+			}
+			byNum[strings.TrimLeft(m[1], "0")] = card{m[2], strings.TrimSpace(n)}
+		}
+	}
+	devs := []audioDevice{{Name: "default", Kind: "the system's default input"}}
+	for _, ln := range strings.Split(pcm, "\n") {
+		m := alsaPCM.FindStringSubmatch(strings.TrimSpace(ln))
+		if m == nil {
+			continue
+		}
+		c, ok := byNum[strings.TrimLeft(m[1], "0")]
+		if !ok {
+			continue
+		}
+		dev := strings.TrimLeft(m[2], "0")
+		if dev == "" {
+			dev = "0"
+		}
+		devs = append(devs, audioDevice{Name: "plughw:CARD=" + c.id + ",DEV=" + dev, Kind: c.name})
+	}
+	return devs
 }
 
 var (
@@ -436,17 +475,9 @@ func listAudioDevices(ctx context.Context, ffmpeg string) ([]audioDevice, error)
 	case "darwin":
 		args = []string{"-hide_banner", "-f", "avfoundation", "-list_devices", "true", "-i", ""}
 	default:
-		out, err := exec.CommandContext(ctx, "pactl", "list", "short", "sources").Output()
-		if err != nil {
-			return []audioDevice{{Name: "default"}}, nil
-		}
-		var devs []audioDevice
-		for _, ln := range strings.Split(strings.TrimSpace(string(out)), "\n") {
-			if f := strings.Fields(ln); len(f) >= 2 {
-				devs = append(devs, audioDevice{Name: f[1]})
-			}
-		}
-		return devs, nil
+		cards, _ := os.ReadFile("/proc/asound/cards")
+		pcm, _ := os.ReadFile("/proc/asound/pcm")
+		return alsaDevices(string(cards), string(pcm)), nil
 	}
 	out, _ := exec.CommandContext(ctx, ffmpeg, args...).CombinedOutput() // ffmpeg exits non-zero after listing
 	var devs []audioDevice

@@ -3,7 +3,7 @@
 #
 # jamix uses ffmpeg for one job: record from an audio input and write a WAV
 # file. So this build has the audio inputs (DirectShow on Windows,
-# AVFoundation on a Mac), plain PCM audio, the WAV writer, and a test tone
+# AVFoundation on a Mac, ALSA on Linux), plain PCM audio, the WAV writer, and a test tone
 # for checking itself. Nothing else: no video, no network, no codecs.
 #
 # It is configured without --enable-gpl, --enable-nonfree or
@@ -11,13 +11,14 @@
 #
 #   packaging/build-ffmpeg.sh windows <out-dir>   (on Linux, needs mingw-w64)
 #   packaging/build-ffmpeg.sh mac <out-dir>       (on a Mac, needs Xcode tools)
+#   packaging/build-ffmpeg.sh linux <out-dir>     (on Linux, needs libasound2-dev; builds for this machine's processor)
 set -euo pipefail
 
 VERSION=8.1.4
 SHA256=8155bdaf6640bfcec206d543a152832d1737a225eb64edf7d9e4f912f0f04bac
 URL=https://ffmpeg.org/releases/ffmpeg-$VERSION.tar.xz
 
-target=${1:?windows or mac}
+target=${1:?windows, mac or linux}
 out=${2:?output folder}
 mkdir -p "$out"
 out=$(cd "$out" && pwd)
@@ -68,6 +69,15 @@ mac)
   strip "$out/ffmpeg"
   codesign --force --sign - "$out/ffmpeg"
   extra="${MAC[*]} (built once for arm64 and once for x86_64 with --disable-x86asm, then joined)"
+  ;;
+linux)
+  # Uses the system's own ALSA library (libasound.so.2), which every Linux
+  # with sound has; it is not copied into the program.
+  LIN=(--target-os=linux --enable-alsa --enable-indev=alsa --disable-x86asm)
+  build "$work/linux" "${LIN[@]}"
+  strip "$work/linux/ffmpeg"
+  cp "$work/linux/ffmpeg" "$out/ffmpeg"
+  extra="${LIN[*]}"
   ;;
 *) echo "unknown target $target" >&2; exit 2 ;;
 esac

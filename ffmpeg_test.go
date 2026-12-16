@@ -44,7 +44,7 @@ func TestBundledFFmpeg(t *testing.T) {
 	}
 
 	// 2. It can record from this kind of computer.
-	indev := map[string]string{"windows": "dshow", "darwin": "avfoundation"}[runtime.GOOS]
+	indev := map[string]string{"windows": "dshow", "darwin": "avfoundation", "linux": "alsa"}[runtime.GOOS]
 	if indev != "" && !strings.Contains(run("-hide_banner", "-devices"), indev) {
 		t.Errorf("no %s input, so it cannot record on %s", indev, runtime.GOOS)
 	}
@@ -112,5 +112,26 @@ func TestBundledFFmpeg(t *testing.T) {
 				t.Errorf("%s channel %d: loudest band is %d Hz, want 1000", name, chn+1, loud.Hz)
 			}
 		}
+	}
+}
+
+func TestALSADeviceList(t *testing.T) {
+	cards := " 0 [PCH            ]: HDA-Intel - HDA Intel PCH\n                      HDA Intel PCH at 0xf7f10000 irq 33\n 1 [WING           ]: USB-Audio - WING\n                      Behringer WING at usb-0000:00:14.0-2, high speed\n"
+	pcm := "00-00: ALC892 Analog : ALC892 Analog : playback 1 : capture 1\n00-03: HDMI 0 : HDMI 0 : playback 1\n01-00: USB Audio : USB Audio : playback 1 : capture 1\n"
+	got := alsaDevices(cards, pcm)
+	want := []string{"default", "plughw:CARD=PCH,DEV=0", "plughw:CARD=WING,DEV=0"}
+	if len(got) != len(want) {
+		t.Fatalf("got %v", got)
+	}
+	for i, w := range want {
+		if got[i].Name != w {
+			t.Fatalf("device %d: got %q, want %q", i, got[i].Name, w)
+		}
+	}
+	if got[2].Kind != "WING" {
+		t.Fatalf("card name: %q", got[2].Kind)
+	}
+	if d := alsaDevices("", ""); len(d) != 1 {
+		t.Fatalf("no cards: %v", d)
 	}
 }
