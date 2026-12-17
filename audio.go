@@ -233,6 +233,10 @@ var shapeBands = []struct {
 
 const fftN = 8192
 
+// silentBelow: a recording that never peaks above this is noise floor, not
+// a signal (an open but idle microphone input sits around -65 dBFS).
+const silentBelow = -60.0
+
 func measure(x []float64, rate int) Measurement {
 	m := Measurement{Seconds: round1(float64(len(x)) / float64(rate))}
 	peak, sum := 0.0, 0.0
@@ -250,8 +254,10 @@ func measure(x []float64, rate int) Measurement {
 	m.PeakDB = round1(20 * math.Log10(peak+1e-10))
 	m.RMSDB = round1(db(sum / float64(max(len(x), 1))))
 	m.Clipping = clipped >= 3
-	if m.PeakDB < -80 || len(x) < fftN {
-		m.Silent = m.PeakDB < -80
+	if m.PeakDB < silentBelow || len(x) < fftN {
+		if m.Silent = m.PeakDB < silentBelow; m.Silent {
+			m.Notes = append(m.Notes, "nothing louder than background noise: nothing was sounding, or this input is muted, unplugged or not routed here")
+		}
 		if len(x) < fftN {
 			m.Notes = append(m.Notes, "too short to measure tone")
 		}

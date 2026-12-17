@@ -54,6 +54,10 @@ Work in this order. Most problems end at step 1 or 2.
 - `measure` gives level while sounding, level in the gaps, loudness, clipping, and tone by range. `compare` gives the difference between two recordings.
 - For a stream, about -16 to -14 LUFS is a common target. Peaks near 0 with low loudness means it needs gentle limiting before it can come up.
 - A recording from the console's USB or the stream output tells you nothing about the room.
+- To compare two sources (a voice against a guitar, a singer against another), give `record` several devices so they are captured in the same moment. Levels from different moments are different performances.
+- `meters` reads the console's own meters for a few seconds. Use it for a strip that is not on any recording feed, to see whether a signal is arriving at all, and whether a gate is shutting it or a compressor is working. It gives level only, not tone.
+- `tempo` gives a song's beats per minute and the length of one beat in milliseconds, from 20 to 30 seconds of the rhythm instrument. That beat length is what a delay effect's time is set to. When it says it is not confident, say so and ask the players; a tempo can also be counted at double or half.
+- A recording that reads as silent means nothing was sounding or the input is muted, unplugged or not routed to that feed. Check before changing anything.
 
 ## Keep a record
 

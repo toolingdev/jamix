@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -27,9 +28,12 @@ type Server struct {
 	Address string // console address, may be empty until discover is used
 	FFmpeg  string
 
+	NativePort int // the console's native-protocol port; 0 means the usual 2222
+
 	mu      sync.Mutex
 	console *Console
 	log     *changeLog
+	writing map[string]chan struct{} // recordings being written right now
 }
 
 func NewServer(dir string, mode Mode, address, ffmpeg string) (*Server, error) {
@@ -253,9 +257,10 @@ func (s *Server) tools() []tool {
 			run:         s.audioDevices},
 
 		{Name: "record", Annotations: map[string]any{"readOnlyHint": false, "destructiveHint": false},
-			Description: "Record a few seconds from an audio device into a file, then measure it. This is how you hear: record the stream output or a console USB channel while the thing in question is sounding.",
-			InputSchema: object([]string{"device", "seconds"}, map[string]any{
+			Description: "Record a few seconds from an audio device into a file, then measure it. This is how you hear: record the stream output or a console USB channel while the thing in question is sounding. Give several devices to record them at the same moment (one file each), for example a voice, an instrument and the stream together.",
+			InputSchema: object([]string{"seconds"}, map[string]any{
 				"device":  str("Exact device name from audio_devices."),
+				"devices": list(str("Exact device name from audio_devices."), "Two to four devices to record at the same moment, instead of device."),
 				"seconds": num("How long, 1 to 60. 15 to 30 seconds of the voice or instrument is usually enough."),
 				"name":    str("File name without extension. Default: the date and time."),
 			}),
@@ -268,6 +273,22 @@ func (s *Server) tools() []tool {
 				"channel": num("Only this channel (1-based). Default: all."),
 			}),
 			run: s.measure},
+
+		{Name: "tempo", Annotations: ro,
+			Description: "Estimate the tempo of a recording from its rhythm (a strummed guitar, drums, a click). Gives beats per minute and the length of one beat in milliseconds, which is what a delay effect's time should be set to. Says when it is only a guess.",
+			InputSchema: object([]string{"file"}, map[string]any{
+				"file":    str("A recording's name. Best: 20 to 30 seconds of the rhythm instrument alone."),
+				"channel": num("Channel to use (1-based). Default 1."),
+			}),
+			run: s.tempo},
+
+		{Name: "meters", Annotations: ro,
+			Description: "Read the console's own meters for a few seconds: input and output level of each strip, how often its gate is open and its compressor is working. Works without the USB cable and shows channels that are not routed to any recording. Levels only: to hear tone or loudness, record.",
+			InputSchema: object([]string{"strips"}, map[string]any{
+				"strips":  list(str("A strip such as ch:1, bus:3, main:1, mtx:2 or dca:4."), "Up to 40 strips."),
+				"seconds": num("How long to watch, 1 to 30. Default 3."),
+			}),
+			run: s.meters},
 
 		{Name: "compare", Annotations: ro,
 			Description: "Compare the tone and level of two recordings (or two channels): B minus A, range by range. Use it against a recording of a sound the operator approved.",
@@ -766,6 +787,8 @@ func (s *Server) recording(name string) (*wav, string, error) {
 	if err != nil {
 		return nil, "", err
 	}
+	base := strings.TrimSuffix(filepath.Base(file), ".wav")
+	s.waitFor(context.Background(), base)
 	w, err := readWAV(file)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, "", fmt.Errorf("there is no recording named %q (the files tool lists them)", name)
@@ -791,9 +814,10 @@ func measureAll(w *wav, name string, only int) ([]Measurement, error) {
 
 func (s *Server) record(ctx context.Context, args json.RawMessage) (any, error) {
 	var a struct {
-		Device  string  `json:"device"`
-		Seconds float64 `json:"seconds"`
-		Name    string  `json:"name"`
+		Device  string   `json:"device"`
+		Devices []string `json:"devices"`
+		Seconds float64  `json:"seconds"`
+		Name    string   `json:"name"`
 	}
 	if err := decode(args, &a); err != nil {
 		return nil, err
@@ -801,19 +825,146 @@ func (s *Server) record(ctx context.Context, args json.RawMessage) (any, error) 
 	if a.Name == "" {
 		a.Name = stamp()
 	}
-	file, err := s.file("recordings", a.Name, ".wav")
+	if a.Device != "" && len(a.Devices) > 0 {
+		return nil, errors.New("give device or devices, not both")
+	}
+	if len(a.Devices) == 0 {
+		if a.Device == "" {
+			return nil, errors.New("say which device to record (the audio_devices tool lists them)")
+		}
+		return s.recordOne(ctx, a.Device, a.Seconds, a.Name)
+	}
+	if len(a.Devices) > maxTogether {
+		return nil, fmt.Errorf("at most %d devices at once", maxTogether)
+	}
+	// check every name first, so nothing starts unless all can
+	names := make([]string, len(a.Devices))
+	for i := range a.Devices {
+		names[i] = a.Name + "_" + strconv.Itoa(i+1)
+		if _, err := s.file("recordings", names[i], ".wav"); err != nil {
+			return nil, err
+		}
+	}
+	out := make([]map[string]any, len(a.Devices))
+	var wg sync.WaitGroup
+	for i, d := range a.Devices {
+		wg.Add(1)
+		go func(i int, d string) {
+			defer wg.Done()
+			r, err := s.recordOne(ctx, d, a.Seconds, names[i])
+			if err != nil {
+				r = map[string]any{"error": err.Error()}
+			}
+			r["device"] = d
+			out[i] = r
+		}(i, d)
+	}
+	wg.Wait()
+	return map[string]any{"recordings": out, "note": "These were recorded at the same moment, so their levels can be compared directly."}, nil
+}
+
+const maxTogether = 4
+
+func (s *Server) recordOne(ctx context.Context, device string, seconds float64, name string) (map[string]any, error) {
+	file, err := s.file("recordings", name, ".wav")
 	if err != nil {
 		return nil, err
 	}
-	if err := captureAudio(ctx, s.FFmpeg, a.Device, a.Seconds, file); err != nil {
-		return nil, err
-	}
-	w, name, err := s.recording(a.Name)
+	base := strings.TrimSuffix(filepath.Base(file), ".wav")
+	done := s.begin(base)
+	err = captureAudio(ctx, s.FFmpeg, device, seconds, file)
+	done()
 	if err != nil {
 		return nil, err
 	}
-	ms, _ := measureAll(w, name, 0)
-	return map[string]any{"recording": name, "channels": len(w.Channels), "measurements": ms}, nil
+	w, base, err := s.recording(name)
+	if err != nil {
+		return nil, err
+	}
+	ms, _ := measureAll(w, base, 0)
+	return map[string]any{"recording": base, "channels": len(w.Channels), "measurements": ms}, nil
+}
+
+func (s *Server) tempo(ctx context.Context, args json.RawMessage) (any, error) {
+	var a struct {
+		File    string  `json:"file"`
+		Channel float64 `json:"channel"`
+	}
+	if err := decode(args, &a); err != nil {
+		return nil, err
+	}
+	w, name, err := s.recording(a.File)
+	if err != nil {
+		return nil, err
+	}
+	ch := int(a.Channel)
+	if ch == 0 {
+		ch = 1
+	}
+	if ch < 1 || ch > len(w.Channels) {
+		return nil, fmt.Errorf("%s has %d channels", name, len(w.Channels))
+	}
+	t := estimateTempo(w.Channels[ch-1], w.Rate)
+	t.File, t.Channel = name, ch
+	return t, nil
+}
+
+func (s *Server) meters(ctx context.Context, args json.RawMessage) (any, error) {
+	var a struct {
+		Strips  []string `json:"strips"`
+		Seconds float64  `json:"seconds"`
+	}
+	if err := decode(args, &a); err != nil {
+		return nil, err
+	}
+	if len(a.Strips) == 0 || len(a.Strips) > maxMeterStrips {
+		return nil, fmt.Errorf("give 1 to %d strips", maxMeterStrips)
+	}
+	if a.Seconds == 0 {
+		a.Seconds = 3
+	}
+	if a.Seconds < 1 || a.Seconds > maxMeterSeconds {
+		return nil, fmt.Errorf("watch for 1 to %d seconds", maxMeterSeconds)
+	}
+	var strips []stripRef
+	for _, t := range a.Strips {
+		r, err := parseStrip(t)
+		if err != nil {
+			return nil, err
+		}
+		if meterWords(r) == 0 {
+			return nil, fmt.Errorf("%s has no meter (mute groups carry no audio)", t)
+		}
+		strips = append(strips, r)
+	}
+	addr, err := s.nativeAddr()
+	if err != nil {
+		return nil, err
+	}
+	c, _ := s.cons()
+	sums, packets, err := readMeters(ctx, addr, strips, time.Duration(a.Seconds*float64(time.Second)))
+	if err != nil {
+		return nil, err
+	}
+	out := make([]MeterReading, len(strips))
+	for i, r := range strips {
+		m := sums[i]
+		rd := MeterReading{Strip: r.Kind + ":" + strconv.Itoa(r.N),
+			InPeak: round1(m.inPk), InAvg: round1(db(m.inPow / float64(max(m.n, 1)))),
+			OutPeak: round1(m.outPk), OutAvg: round1(db(m.outPow / float64(max(m.n, 1))))}
+		if c != nil {
+			if v, err := c.Get(ctx, r.Path()+"/name"); err == nil {
+				rd.Name = v.s
+			}
+		}
+		if meterWords(r) >= 10 && m.n > 0 {
+			g, d := m.gateOpen*100/m.n, m.dynBusy*100/m.n
+			rd.GateOpen, rd.CompActive = &g, &d
+		}
+		out[i] = rd
+	}
+	return map[string]any{"seconds": a.Seconds, "readings_taken": packets, "strips": out,
+		"note": "Levels are in dB below full scale as the console's meters show them. in = at the strip's input, out = after its fader and processing. A muted strip shows input but no output."}, nil
 }
 
 func (s *Server) measure(ctx context.Context, args json.RawMessage) (any, error) {

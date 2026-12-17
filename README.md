@@ -11,7 +11,7 @@ jamix is a small program that sits between an AI agent (Claude, or anything else
 
 It was built at a small church, for volunteers who are not audio engineers. You say what you hear ("the pastor sounds thin on the stream"), the agent finds the cause and fixes it, and tells you what it did in plain words.
 
-> **Status: early (0.1.0).** It was built from one console, a full-size WING on firmware 3.1.2, and is still being proven on it. Start in read-only mode, try it at a rehearsal, and do not rely on it in a live service until you have seen it behave on your console. Not affiliated with Behringer or Music Tribe.
+> **Status: early (0.2.0).** It was built from one console, a full-size WING on firmware 3.1.2. On that console, reading, console copies and recording have been run; making changes, scene recall and the `meters` tool have only been run against a simulated console so far. Start in read-only mode, try it at a rehearsal, and do not rely on it in a live service until you have seen it behave on your console. Not affiliated with Behringer or Music Tribe.
 
 ## Safety first
 
@@ -83,7 +83,9 @@ Go 1.24 or newer, no other dependencies: `go build -o jamix .`, then `jamix setu
 | `copy_console`, `diff`, `files` | Save the whole console; see what changed |
 | `set`, `apply`, `mute` | Checked changes with read-back |
 | `change_log` | What was changed, when, from what |
-| `audio_devices`, `record`, `measure`, `compare` | Hear and measure |
+| `audio_devices`, `record`, `measure`, `compare` | Hear and measure: level, loudness (LUFS), clipping and tone. `record` can take several inputs at the same moment |
+| `tempo` | Tempo of a recording and the length of one beat, for setting a delay |
+| `meters` | The console's own meters for a few seconds: input and output level, gate and compressor activity |
 | `build_snapshot` | Write a snapshot file from a console copy (it never loads one) |
 | `recall` | Recall a scene from the open show (full mode only) |
 
@@ -104,7 +106,7 @@ To build snapshots, first save any snapshot from your own console (WING Edit: Li
 ## What it does not do
 
 - It cannot hear the room. Room level is your call, by ear.
-- No live meters yet. Use `record` and `measure`.
+- `meters` gives levels for a few seconds, not a continuous display.
 - No other consoles yet (X32, M32).
 - It does not mix on its own. It works with a person at the desk.
 

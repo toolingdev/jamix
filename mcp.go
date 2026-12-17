@@ -14,7 +14,7 @@ import (
 	"sync"
 )
 
-const version = "0.1.1"
+const version = "0.2.0"
 
 type rpcRequest struct {
 	JSONRPC string          `json:"jsonrpc"`
