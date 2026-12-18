@@ -270,10 +270,10 @@ func TestBuildSnapshot(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// name from the console; fader, filter from the console; lcf kept exactly (same value); zz and io
+	// name and input source group from the console; fader, filter from the console; lcf kept exactly (same value); zz and io
 	// are not on the console and stay; fx 1 has another model on the console (HALL) so its block stays;
 	// key order and everything outside ae_data untouched.
-	want := `{"type":"snapshot.10","creator":"WING Edit","ae_data":{"ch":{"1":{"name":"Pulpit","mute":false,"fdr":-6.5,"zz":1,"flt":{"lcf":100.0000001,"lcs":"12","lc":true},"in":{"conn":{"grp":"LCL","in":3}}}},"fx":{"1":{"mdl":"ST-DL","fxmix":50}},"io":{"x":{"y":7}}},"ce_data":{"layer":[1,2,{"a":null}]}}`
+	want := `{"type":"snapshot.10","creator":"WING Edit","ae_data":{"ch":{"1":{"name":"Pulpit","mute":false,"fdr":-6.5,"zz":1,"flt":{"lcf":100.0000001,"lcs":"12","lc":true},"in":{"conn":{"grp":"A","in":3}}}},"fx":{"1":{"mdl":"ST-DL","fxmix":50}},"io":{"x":{"y":7}}},"ce_data":{"layer":[1,2,{"a":null}]}}`
 	if string(b) != want {
 		t.Fatalf("snapshot:\n got %s\nwant %s", b, want)
 	}

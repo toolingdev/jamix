@@ -166,6 +166,30 @@ func (f *fakeWing) build() {
 	}
 	f.setModel(1, "HALL")
 	f.setModel(2, "ST-DL")
+	// routing: what each channel takes as its input, and what each USB output carries
+	groups := []string{"OFF", "LCL", "AUX", "A", "B", "C", "SC", "USB", "CRD", "MOD", "PLAY", "AES", "USR", "OSC", "BUS", "MAIN", "MTX", "SEND", "MON"}
+	grp := func(name string) int {
+		for i, g := range groups {
+			if g == name {
+				return i
+			}
+		}
+		return 0
+	}
+	for n := 1; n <= 40; n++ {
+		p := fmt.Sprintf("/ch/%d/in/conn", n)
+		f.add(p+"/grp", fparam{typ: 'e', items: groups, i: grp("A")})
+		f.add(p+"/in", fparam{typ: 'i', i: n, min: 1, max: 64})
+	}
+	for n := 1; n <= 48; n++ {
+		p := fmt.Sprintf("/io/out/USB/%d", n)
+		g, in := "A", n
+		if n <= 2 {
+			g, in = "MTX", 2+n // the stream mix, the way a streaming computer is often fed
+		}
+		f.add(p+"/grp", fparam{typ: 'e', items: groups, i: grp(g)})
+		f.add(p+"/in", fparam{typ: 'i', i: in, min: 1, max: 64})
+	}
 	f.add("/$ctl/osc/ronly", fparam{typ: 'i', min: 0, max: 1})
 	f.add("/$syscfg/tcplock", fparam{typ: 'i', min: 0, max: 1})
 	f.add("/$syscfg/$firmware", fparam{typ: 's', s: "3.1.2", ro: true})

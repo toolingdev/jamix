@@ -257,6 +257,7 @@ func runSetup(ctx context.Context, o setupOpts) int {
 	}
 	say("\nDone. Then ask your AI: \"Use jamix. Read the playbook, then tell me what is muted and which channel is which.\"")
 	say("To let it make changes later, run:  jamix mode full")
+	say("To see the console's sound live in your browser, run:  jamix analyzer")
 	return 0
 }
 
@@ -289,7 +290,7 @@ func runMode(dir, name string, out io.Writer) int {
 	return 0
 }
 
-// command handles "jamix setup" and "jamix mode"; ok is false for anything else.
+// command handles "jamix setup", "jamix mode" and "jamix analyzer"; ok is false for anything else.
 func command(ctx context.Context, args []string, defaultDir string) (code int, ok bool) {
 	if len(args) == 0 {
 		if !interactive() {
@@ -327,6 +328,8 @@ func command(ctx context.Context, args []string, defaultDir string) (code int, o
 		}
 		fs.Parse(rest)
 		return runMode(*dir, name, os.Stdout), true
+	case "analyzer":
+		return runAnalyzer(ctx, args[1:], defaultDir, os.Stdout), true
 	}
 	return 0, false
 }

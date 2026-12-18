@@ -28,7 +28,7 @@ func main() {
 	check := flag.Bool("check", false, "connect to the console, print what it says, and exit")
 	showVersion := flag.Bool("version", false, "print the version and exit")
 	flag.Usage = func() {
-		fmt.Fprint(os.Stderr, "jamix "+version+": a Behringer WING server for AI agents (MCP over stdio)\n\nFirst time:   jamix setup\nChange mode:  jamix mode readonly | full\nAn AI app starts it with no arguments; these flags override the saved settings:\n\n")
+		fmt.Fprint(os.Stderr, "jamix "+version+": a Behringer WING server for AI agents (MCP over stdio)\n\nFirst time:   jamix setup\nChange mode:  jamix mode readonly | full\nLive analyzer: jamix analyzer\nAn AI app starts it with no arguments; these flags override the saved settings:\n\n")
 		flag.PrintDefaults()
 	}
 	flag.Parse()

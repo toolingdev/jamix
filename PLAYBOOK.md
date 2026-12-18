@@ -57,6 +57,7 @@ Work in this order. Most problems end at step 1 or 2.
 - To compare two sources (a voice against a guitar, a singer against another), give `record` several devices so they are captured in the same moment. Levels from different moments are different performances.
 - `meters` reads the console's own meters for a few seconds. Use it for a strip that is not on any recording feed, to see whether a signal is arriving at all, and whether a gate is shutting it or a compressor is working. It gives level only, not tone.
 - `tempo` gives a song's beats per minute and the length of one beat in milliseconds, from 20 to 30 seconds of the rhythm instrument. That beat length is what a delay effect's time is set to. When it says it is not confident, say so and ask the players; a tempo can also be counted at double or half.
+- The operator may have the analyzer page open (`jamix analyzer`). It shows live spectrum, stream loudness and room level, and in full mode it can change which signal a USB channel carries. If a USB feed carries something other than you expect, read `/io/out/USB/<n>/grp` and `/in` before assuming a fault; the change log says if the page changed it.
 - A recording that reads as silent means nothing was sounding or the input is muted, unplugged or not routed to that feed. Check before changing anything.
 
 ## Keep a record

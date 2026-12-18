@@ -1,0 +1,496 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>jamix analyzer</title>
+<style>
+/* Rack units on a dark desk, LED windows, scribble strips. No web fonts: the page works with no internet. */
+:root{
+  color-scheme:dark;
+  --desk:#0d0c0b; --plate:#1b1a18; --edge:#33302b; --window:#060807; --unlit:#12171a;
+  --silk:#d9d4c7; --silk-dim:#8f897c; --tape:#e9e2cf; --tape-ink:#1c1b19; --go:#ff7a1a;
+  --mark:"Eurostile","Bank Gothic","Arial Black",sans-serif;
+  --label:"Avenir Next Condensed","Arial Narrow","Roboto Condensed",sans-serif;
+  --body:system-ui,"Segoe UI",sans-serif;
+  --mono:ui-monospace,"SF Mono",Consolas,"Liberation Mono",monospace;
+  --pen:"Marker Felt","Segoe Print","Comic Sans MS",cursive;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{margin:0;background:var(--desk);color:var(--silk);font-family:var(--body);font-size:15px;line-height:1.5}
+main{max-width:1100px;margin:0 auto;padding:18px 16px 44px;display:flex;flex-direction:column;gap:18px}
+.unit{position:relative;background:var(--plate);border:1px solid var(--edge);border-top-color:#45413a;border-radius:3px;padding:16px 26px 18px}
+.unit::before,.unit::after{content:"";position:absolute;top:50%;width:9px;height:9px;margin-top:-5px;border-radius:50%;background:#0b0a09;border:1px solid #4a463f}
+.unit::before{left:8px}.unit::after{right:8px}
+.head{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 18px;margin-bottom:12px}
+h1,h2{font-family:var(--mark);font-weight:400;text-transform:uppercase;margin:0;color:var(--silk)}
+h1{font-size:19px;letter-spacing:.14em}
+h2{font-size:13px;letter-spacing:.16em}
+.model{font:500 13px var(--label);letter-spacing:.12em;text-transform:uppercase;color:var(--silk-dim)}
+.lead{margin:6px 0 12px;color:var(--silk-dim);font-size:14px;max-width:72ch}
+.row{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;margin-bottom:12px}
+.grow{flex:1}
+.go{font:600 16px var(--label);letter-spacing:.14em;text-transform:uppercase;color:#160b02;background:var(--go);border:0;border-bottom:3px solid #a84a06;border-radius:3px;padding:8px 18px 6px;cursor:pointer}
+.go:active{border-bottom-width:1px;transform:translateY(2px)}
+.lcd{font:500 15px var(--mono);font-variant-numeric:tabular-nums;color:#9df0c3;background:var(--window);border:1px solid #000;box-shadow:inset 0 0 0 1px #1c211f;border-radius:2px;padding:6px 10px}
+.live{display:inline-flex;align-items:center;gap:8px;font:600 13px var(--label);letter-spacing:.16em;text-transform:uppercase;color:var(--silk-dim)}
+.live i{width:9px;height:9px;border-radius:50%;background:#3a1512}
+.live.on{color:#ff6b5a}.live.on i{background:#ff4d4d;box-shadow:0 0 8px #ff4d4d}
+button:focus-visible,select:focus-visible{outline:2px solid var(--go);outline-offset:2px}
+label,.silk{font:500 12px var(--label);letter-spacing:.14em;text-transform:uppercase;color:var(--silk-dim)}
+select{font:14px var(--body);color:var(--silk);background:var(--window);border:1px solid var(--edge);border-radius:2px;padding:6px 8px}
+.window{background:var(--window);border:1px solid #000;box-shadow:0 0 0 1px var(--edge);border-radius:2px;padding:8px 8px 4px}
+canvas{display:block;width:100%}
+#rta,#tog{height:320px}
+#gram{height:240px}
+.zones{display:grid;grid-template-columns:4fr 5fr 3fr 6fr 5fr 4fr;gap:3px;margin:8px 17px 0 53px}
+.zones span{font:500 11px var(--label);letter-spacing:.12em;text-transform:uppercase;color:var(--silk-dim);text-align:center;border:1px solid var(--silk-dim);border-top:0;height:16px;line-height:22px;white-space:nowrap}
+.zones span b{font-weight:500;background:var(--plate);padding:0 5px;position:relative;top:4px}
+.key{display:flex;flex-wrap:wrap;gap:6px 20px;font-size:13px;color:var(--silk-dim);margin-top:22px}
+.key i{display:inline-block;width:20px;height:3px;background:var(--silk);vertical-align:middle;margin-right:7px}
+.key i.led{height:9px;width:9px;background:#4fe07a}
+.key i.cmp{background:var(--go)}
+.strips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px}
+.strip{display:flex;flex-direction:column;align-items:flex-start;min-width:104px;text-align:left;font-family:var(--label);text-transform:uppercase;color:var(--c);background:color-mix(in srgb,var(--c) 14%,#0b0a09);border:1px solid color-mix(in srgb,var(--c) 45%,#0b0a09);border-radius:2px;padding:5px 9px 6px;cursor:pointer}
+.strip small{font:500 10px var(--mono);letter-spacing:.06em;opacity:.8}
+.strip span{font-weight:600;font-size:16px;letter-spacing:.05em;line-height:1.15}
+.strip em{font:500 13px var(--mono);font-style:normal;font-variant-numeric:tabular-nums}
+.strip[aria-pressed="true"]{background:var(--c);color:#0b0a09;border-color:var(--c)}
+.strip.ro{cursor:default}
+.tape{display:inline-block;font:400 19px var(--pen);color:var(--tape-ink);background:var(--tape);padding:3px 16px 2px;transform:rotate(-.7deg);margin:0 0 10px -4px}
+.facts{display:flex;flex-wrap:wrap;gap:6px 24px;font:13px var(--mono);font-variant-numeric:tabular-nums;color:var(--silk-dim)}
+.facts b{color:var(--silk);font-weight:500}
+canvas.loud{height:96px}
+.quiet[aria-pressed="true"]{background:var(--silk);color:#0b0a09;border-color:var(--silk)}
+.tog{display:inline-flex;align-items:center;gap:6px;cursor:pointer;color:var(--silk)}
+.tog input{accent-color:var(--go);width:16px;height:16px}
+.tip{margin:12px 0 0;font-size:15px;color:var(--silk);max-width:80ch}
+.key i.run{background:var(--silk)}
+.big{font-size:22px;padding:8px 14px}
+.big small{font:500 11px var(--label);letter-spacing:.14em;text-transform:uppercase;color:var(--silk-dim);margin-right:10px}
+.quiet{font:600 13px var(--label);letter-spacing:.14em;text-transform:uppercase;color:var(--silk);background:transparent;border:1px solid var(--edge);border-radius:3px;padding:6px 12px;cursor:pointer}
+.slots{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:8px;margin:0 0 14px}
+.slot{display:flex;flex-direction:column;gap:2px;color:var(--c);background:color-mix(in srgb,var(--c) 10%,#0b0a09);border:1px solid color-mix(in srgb,var(--c) 45%,#0b0a09);border-radius:2px;padding:7px 10px 8px;min-width:0}
+.slot small{font:500 10px var(--mono);letter-spacing:.06em;opacity:.85}
+.slot b{font:600 17px var(--label);letter-spacing:.04em;text-transform:uppercase;line-height:1.15;overflow-wrap:anywhere}
+.slot em{font:12px var(--body);font-style:normal;color:var(--silk-dim);overflow-wrap:anywhere}
+.slot .ctl{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px;align-items:center}
+.slot.over{outline:2px solid var(--go);outline-offset:1px}
+.slot.can{cursor:copy}
+.mini{font:600 11px var(--label);letter-spacing:.12em;text-transform:uppercase;color:var(--silk);background:transparent;border:1px solid var(--edge);border-radius:3px;padding:3px 7px;cursor:pointer}
+.mini.on{color:#160b02;background:var(--go);border-color:var(--go)}
+.slot select,.add select{font-size:12px;padding:3px 5px;max-width:100%}
+.srcs{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 12px}
+.src{font:600 13px var(--label);letter-spacing:.05em;text-transform:uppercase;text-align:left;color:var(--c);background:color-mix(in srgb,var(--c) 12%,#0b0a09);border:1px solid color-mix(in srgb,var(--c) 40%,#0b0a09);border-radius:2px;padding:4px 9px;cursor:pointer;max-width:100%;overflow-wrap:anywhere}
+.src small{display:block;font:500 10px var(--mono);letter-spacing:.04em;opacity:.8;text-transform:none}
+.src[draggable="true"]{cursor:grab}
+.src.sel{background:var(--c);color:#0b0a09}
+.note{margin:0 0 12px;font-size:14px;color:var(--silk);max-width:84ch}
+.note.warn{color:#f6d743}
+input[type="search"]{font:14px var(--body);color:var(--silk);background:var(--window);border:1px solid var(--edge);border-radius:2px;padding:6px 8px;min-width:200px}
+footer{color:var(--silk-dim);font-size:13px;max-width:74ch;padding:0 4px}
+</style>
+<script src="lufs.js"></script>
+</head>
+<body>
+<main>
+
+<section class="unit" aria-label="All sources together">
+  <div class="head">
+    <h1>jamix analyzer</h1>
+    <span class="model" id="consolename">Live</span>
+    <span class="grow"></span>
+    <span class="live" id="live"><i></i><span>Stopped</span></span>
+  </div>
+  <div class="row">
+    <button id="start" class="go" type="button">Start</button>
+    <span class="lcd" id="status">press start</span>
+  </div>
+  <h2>A &middot; All sources together</h2>
+  <p class="lead">Column height is how loud that frequency is in total. Colors split each column by which source is making the sound, so you can see who is filling each part of the range and where two sources pile up.</p>
+  <div class="window"><canvas id="tog"></canvas></div>
+  <div class="zones" aria-hidden="true"><span><b>Boom</b></span><span><b>Body</b></span><span><b>Mud</b></span><span><b>Honk, bite</b></span><span><b>Attack</b></span><span><b>Air</b></span></div>
+  <div class="strips" id="shares" style="margin:26px 0 0"></div>
+  <div class="key" style="margin-top:10px"><span>The percentage on each strip is that source's share of all the sound over the last few seconds. The dB number is its peak level.</span></div>
+</section>
+
+<section class="unit" id="unitB" aria-label="One source at a time">
+  <div class="head"><h2>B &middot; One source at a time</h2></div>
+  <div class="strips" id="chips" role="group" aria-label="Source"></div>
+  <div class="row">
+    <span class="lcd" id="peak">peak -- dB</span>
+    <span class="lcd" id="strong">strongest --</span>
+    <span class="grow"></span>
+    <label for="cmp">Compare tone with</label>
+    <select id="cmp"><option value="-1">Nothing</option></select>
+  </div>
+  <div class="window"><canvas id="rta"></canvas></div>
+  <div class="zones" aria-hidden="true"><span><b>Boom</b></span><span><b>Body</b></span><span><b>Mud</b></span><span><b>Honk, bite</b></span><span><b>Attack</b></span><span><b>Air</b></span></div>
+  <div class="key">
+    <span><i class="led"></i>Right now</span>
+    <span><i></i>Average tone of this source (last few seconds)</span>
+    <span><i class="cmp"></i>Average tone of the compared source</span>
+  </div>
+  <div class="row" style="margin:20px 0 8px"><span class="silk">Waterfall</span><span class="tape" id="nh" style="margin:0 0 0 6px">--</span></div>
+  <div class="window" style="padding:4px"><canvas id="gram"></canvas></div>
+  <div class="key" id="ovkey" hidden style="margin-top:8px"><span><i style="background:#2fe0cf"></i><b id="ova">--</b></span><span><i style="background:#ff8a3c"></i><b id="ovb">--</b></span><span><i style="background:#fff3e0"></i>Both at once</span></div>
+  <div class="key" style="margin-top:8px"><span>Newest sound is on the right, low notes at the bottom, brighter is louder. Pick a source under "Compare tone with" to lay it over this one in a second color.</span></div>
+</section>
+
+<section class="unit" aria-label="Patch">
+  <div class="head"><h2>C &middot; Patch: what the analyzer listens to</h2><span class="grow"></span><button class="quiet" id="putback" type="button" hidden>Put back how it was</button></div>
+  <p class="note" id="patchnote"></p>
+  <div class="slots" id="slots"></div>
+  <div class="row add"><label for="addsel">Show another input</label><select id="addsel"></select></div>
+  <div id="srcwrap" hidden>
+    <div class="row" style="margin:16px 0 4px"><span class="silk">Console sources</span><input type="search" id="srcfind" placeholder="find by name" aria-label="Find a source by name"></div>
+    <div id="srclist"></div>
+  </div>
+  <div class="key" style="margin-top:6px"><span>Each card is one USB channel from the console to this computer. Putting a source on a card only changes which signal is copied down the USB cable to that channel. It does not change what the room or any mix hears. A locked card cannot be changed from here.</span></div>
+</section>
+
+<footer>The sound shown here comes down the console's USB cable. Channel sources are the raw inputs, before EQ and compression; bus, main and matrix sources are finished mixes. Mark one source as the stream and one as the room to get the loudness panels.</footer>
+</main>
+
+<script>
+(function(){
+var css=getComputedStyle(document.documentElement);
+function v(n){return css.getPropertyValue(n).trim();}
+var NB=27, F=[]; for(var i=0;i<NB;i++)F.push(1000*Math.pow(2,(i-15)/3));
+var MIN=-100, MAX=-20, STEP=2, ROWS=(MAX-MIN)/STEP, FPS=15, GN=110, GLO=30, GHI=16000, GW=640;
+var RAMP=[[0,31,182,166],[.45,79,224,122],[.7,246,215,67],[.85,255,154,60],[1,255,77,77]];
+function ramp(t){for(var i=1;i<RAMP.length;i++){if(t<=RAMP[i][0]){var a=RAMP[i-1],b=RAMP[i],f=(t-a[0])/(b[0]-a[0]);return 'rgb('+Math.round(a[1]+(b[1]-a[1])*f)+','+Math.round(a[2]+(b[2]-a[2])*f)+','+Math.round(a[3]+(b[3]-a[3])*f)+')';}}return 'rgb(255,77,77)';}
+var ROWCOL=[];for(var r0=0;r0<ROWS;r0++)ROWCOL.push(ramp(r0/(ROWS-1)));
+var HEAT=[];(function(){var s=[[6,8,7],[12,58,54],[31,182,166],[246,215,67],[255,246,216]];for(var q=0;q<256;q++){var t=Math.pow(q/255,1.15),p=t*4,i=Math.min(3,Math.floor(p)),f=p-i;HEAT.push('rgb('+Math.round(s[i][0]+(s[i+1][0]-s[i][0])*f)+','+Math.round(s[i][1]+(s[i+1][1]-s[i][1])*f)+','+Math.round(s[i][2]+(s[i+1][2]-s[i][2])*f)+')');}})();
+function size(cv){var r=cv.getBoundingClientRect(),d=window.devicePixelRatio||1;var w=Math.max(200,Math.round(r.width*d)),h=Math.round(r.height*d);if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h;}return d;}
+function fmtHz(f){return f>=1000?(Math.round(f/100)/10)+' kHz':(Math.round(f/5)*5)+' Hz';}
+function rowsFor(val){return Math.max(0,Math.min(ROWS,Math.round((val-MIN)/STEP)));}
+function dB(p){return p>0?10*Math.log10(p):-200;}
+
+/* LED matrix: cols(k) -> array of row colors (bottom first). marks = [{arr,color}] in dB. */
+function matrix(cv,cols,marks){
+  var d=size(cv),g=cv.getContext('2d'),Wd=cv.width,H=cv.height,L=44*d,R=8*d,T=6*d,B=22*d,pw=Wd-L-R,ph=H-T-B;
+  g.clearRect(0,0,Wd,H);
+  var cw=pw/NB,rh=ph/ROWS,gx=Math.max(1,Math.round(1.5*d)),gy=Math.max(1,Math.round(1*d));
+  g.font=(10*d)+'px '+v('--mono');g.textBaseline='middle';g.textAlign='right';g.fillStyle=v('--silk-dim');
+  for(var a=MIN;a<=MAX;a+=10){g.fillText(String(a),L-7*d,T+ph*(1-(a-MIN)/(MAX-MIN)));}
+  var unlit=v('--unlit');
+  for(var k=0;k<NB;k++){
+    var lit=cols(k),x=Math.round(L+k*cw)+gx,w=Math.round(cw)-2*gx;
+    for(var r=0;r<ROWS;r++){var y=Math.round(T+ph-(r+1)*rh)+gy,h=Math.max(1,Math.round(rh)-gy);g.fillStyle=r<lit.length?lit[r]:unlit;g.fillRect(x,y,w,h);}
+  }
+  (marks||[]).forEach(function(m){g.fillStyle=m.color;for(var k=0;k<NB;k++){var val=Math.max(MIN,Math.min(MAX,m.arr[k])),y=T+ph*(1-(val-MIN)/(MAX-MIN));g.fillRect(Math.round(L+k*cw)+gx,Math.round(y-1.5*d),Math.round(cw)-2*gx,Math.max(2,Math.round(3*d)));}});
+  g.fillStyle=v('--silk-dim');g.textAlign='center';g.textBaseline='top';
+  for(var k3=0;k3<NB;k3+=3){var f=F[k3];g.fillText(f>=1000?Math.round(f/1000)+'k':String(Math.round(f/5)*5),L+(k3+0.5)*cw,T+ph+7*d);}
+}
+
+var ctx=null,srcs=[],running=false,cur=0,cmp=-1,state=null,streams=[],sig='',silent=null,wantRate=48000,loudOK=false,rateTries=0;
+var statusE=document.getElementById('status'),liveE=document.getElementById('live'),chips=document.getElementById('chips'),shares=document.getElementById('shares'),sel=document.getElementById('cmp');
+var tog=document.getElementById('tog'),rta=document.getElementById('rta'),gram=document.getElementById('gram'),ovkey=document.getElementById('ovkey');
+var PAL=['#4cc9f0','#7bd88f','#f6d743','#b99cff','#ff6b5a','#ff9a3c','#2fd0c8','#ff7ac8','#a8c545','#6f86ff','#d9d4c7','#8fa3b8'];
+var CCOL={1:'#8fa3b8',2:'#4c8dff',3:'#6f86ff',4:'#2fd0c8',5:'#4fe07a',6:'#a8c545',7:'#f6d743',8:'#ff9a3c',9:'#ff5a4d',10:'#ff8a7a',11:'#ff7ac8',12:'#b99cff'};
+function el(tag,cls,text){var e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e;}
+function api(path,body){if(body)gen++;return fetch(path,body?{method:'POST',headers:{'Content-Type':'application/json','X-Jamix':'1'},body:JSON.stringify(body)}:{cache:'no-store'}).then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||r.statusText);return j;});});}
+// Each source gets the console's own colour; when two share one, the later takes the next free colour so they can be told apart.
+function colorsFor(slots){var used={},out={};slots.forEach(function(sl){var c=CCOL[sl.color];if(!c||used[c]){c=null;for(var i=0;i<PAL.length;i++)if(!used[PAL[i]]){c=PAL[i];break;}c=c||'#d9d4c7';}used[c]=1;out[sl.id]=c;});return out;}
+function update(s,sl,color){
+  var changed=s.source!==undefined&&s.source!==(sl.source||sl.name);
+  s.source=sl.source||sl.name;s.role=sl.role||'';s.mix=!!sl.mix||!!sl.role;
+  if(s.name===sl.name&&s.tag===tagOf(sl)&&s.color===color&&!changed)return;
+  s.name=sl.name;s.tag=tagOf(sl);s.color=color;
+  [s.chip,s.share].forEach(function(b){b.style.setProperty('--c',s.color);b.querySelector('small').textContent=s.tag;b.querySelector('span').textContent=s.name;});
+  s.opt.textContent=s.name;
+  if(changed){for(var k=0;k<NB;k++)s.avg[k]=0; // a different signal now: forget the old tone
+    s.gram.getContext('2d').clearRect(0,0,GW,GN);var mc=s.mono.getContext('2d');mc.fillStyle='#000';mc.fillRect(0,0,GW,GN);}
+}
+function tagOf(sl){return sl.usb?'USB '+sl.usb:'INPUT';}
+function mkStrip(tag,ro){var b=document.createElement(tag);b.className='strip'+(ro?' ro':'');b.appendChild(document.createElement('small'));b.appendChild(document.createElement('span'));if(ro)b.appendChild(document.createElement('em'));return b;}
+function addSource(sl,an,color){
+  var binHz=ctx.sampleRate/an.fftSize,nb=an.frequencyBinCount,s={id:sl.id,an:an,f:new Float32Array(nb),t:new Float32Array(an.fftSize),now:new Float64Array(NB),avg:new Float64Array(NB),hold:-120,band:[],grow:[]};
+  for(var k=0;k<NB;k++){var lo=F[k]*Math.pow(2,-1/6),hi=F[k]*Math.pow(2,1/6),a=Math.max(1,Math.round(lo/binHz)),b=Math.max(a+1,Math.round(hi/binHz));s.band.push([a,Math.min(b,nb)]);}
+  for(var i=0;i<GN;i++){var l2=GLO*Math.pow(GHI/GLO,i/GN),h2=GLO*Math.pow(GHI/GLO,(i+1)/GN),a2=Math.max(1,Math.floor(l2/binHz)),b2=Math.max(a2+1,Math.ceil(h2/binHz));s.grow.push([a2,Math.min(b2,nb)]);}
+  s.gram=document.createElement('canvas');s.gram.width=GW;s.gram.height=GN;s.mono=document.createElement('canvas');s.mono.width=GW;s.mono.height=GN;
+  var mc=s.mono.getContext('2d');mc.fillStyle='#000';mc.fillRect(0,0,GW,GN);
+  var idx=srcs.length;
+  s.chip=mkStrip('button');s.chip.type='button';s.chip.setAttribute('aria-pressed',idx===cur?'true':'false');s.chip.addEventListener('click',function(){pick(idx);});chips.appendChild(s.chip);
+  s.share=mkStrip('div',true);shares.appendChild(s.share);
+  s.opt=document.createElement('option');s.opt.value=String(idx);sel.appendChild(s.opt);
+  srcs.push(s);update(s,sl,color);return s;
+}
+function pick(i){cur=i;srcs.forEach(function(s,j){s.chip.setAttribute('aria-pressed',j===i?'true':'false');});}
+sel.addEventListener('change',function(){cmp=parseInt(sel.value,10);});
+
+function measure(s){
+  s.an.getFloatFrequencyData(s.f);s.an.getFloatTimeDomainData(s.t);
+  var pk=0;for(var i=0;i<s.t.length;i++){var a=Math.abs(s.t[i]);if(a>pk)pk=a;}
+  s.hold=Math.max(pk>0?20*Math.log10(pk):-120,s.hold-0.8);
+  for(var k=0;k<NB;k++){var p=0,b=s.band[k];for(var j=b[0];j<b[1];j++)p+=Math.pow(10,s.f[j]/10);s.now[k]=p;s.avg[k]=s.avg[k]*0.985+p*0.015;}
+  var g=s.gram.getContext('2d'),g2=s.mono.getContext('2d');g.drawImage(s.gram,-2,0);g2.drawImage(s.mono,-2,0);
+  for(var r=0;r<GN;r++){var m=-200,w=s.grow[r];for(var q=w[0];q<w[1];q++)if(s.f[q]>m)m=s.f[q];var t=Math.max(0,Math.min(255,Math.round((m+110)/80*255)));g.fillStyle=HEAT[t];g.fillRect(GW-2,GN-1-r,2,1);var y=Math.round(255*Math.pow(t/255,1.7));g2.fillStyle='rgb('+y+','+y+','+y+')';g2.fillRect(GW-2,GN-1-r,2,1);}
+}
+function draw(){
+  srcs.forEach(measure);
+  var mics=srcs.filter(function(s){return !s.mix;});if(!mics.length)mics=srcs;
+  // A: stacked by source
+  matrix(tog,function(k){
+    var tot=0;mics.forEach(function(s){tot+=s.now[k];});
+    var n=rowsFor(dB(tot)),out=[];if(!n||!tot)return out;
+    var acc=0;mics.forEach(function(s){acc+=s.now[k];var upto=Math.round(n*acc/tot);while(out.length<upto)out.push(s.color);});
+    while(out.length<n)out.push(mics[mics.length-1].color);return out;
+  });
+  var all=0,tots=mics.map(function(s){var t=0;for(var k=0;k<NB;k++)t+=s.avg[k];all+=t;return t;});
+  srcs.forEach(function(s){var i=mics.indexOf(s),pc=i>=0&&all>0?Math.round(100*tots[i]/all)+'%  ':'';s.share.querySelector('em').textContent=pc+(s.hold<-90?'silent':s.hold.toFixed(0)+' dB');});
+  // B: selected source
+  var c=srcs[cur];if(!c)return;
+  var avg=[],marks=[];for(var k=0;k<NB;k++)avg.push(dB(c.avg[k]));
+  if(cmp>=0&&cmp!==cur&&srcs[cmp]){var o=[];for(var k2=0;k2<NB;k2++)o.push(dB(srcs[cmp].avg[k2]));marks.push({arr:o,color:v('--go')});}
+  marks.push({arr:avg,color:v('--silk')});
+  matrix(rta,function(k){return ROWCOL.slice(0,rowsFor(dB(c.now[k])));},marks);
+  var pkb=0;for(var k4=1;k4<NB;k4++)if(c.avg[k4]>c.avg[pkb])pkb=k4;
+  document.getElementById('peak').textContent='peak '+(c.hold<-90?'silent':c.hold.toFixed(0)+' dB');
+  document.getElementById('strong').textContent='strongest '+(c.hold<-90?'--':fmtHz(F[pkb]));
+  document.getElementById('nh').textContent=c.name;
+  var o2=cmp>=0&&cmp!==cur?srcs[cmp]:null;ovkey.hidden=!o2;
+  if(o2){document.getElementById('nh').textContent=c.name+' + '+o2.name;document.getElementById('ova').textContent=c.name;document.getElementById('ovb').textContent=o2.name;}
+  fall(gram,c,o2);
+}
+setInterval(function(){if(running)try{drawLoud();}catch(e){console.warn(e);}},250);
+/* Loudness panels. Every source marked "stream" (or "room") on the patch cards is measured together:
+   one source counts as both sides of a stereo mix, two count as left and right. */
+var roles={stream:{ids:[],q:{},loud:new Lufs.Loud(),name:'',tag:''},room:{ids:[],q:{},loud:new Lufs.Loud(),name:'',tag:''}},GUIDE=true,MARKS={speech:null,music:null},KIND='music',MCOL={speech:'#4cc9f0',music:'#ff7a1a'};
+try{GUIDE=localStorage.getItem('guides')!=='0';var mk=JSON.parse(localStorage.getItem('roommarks')||'{}');['speech','music'].forEach(function(k){if(typeof mk[k]==='number'&&isFinite(mk[k]))MARKS[k]=mk[k];});if(localStorage.getItem('roomkind')==='speech')KIND='speech';}catch(e){}
+function saveMarks(){try{localStorage.setItem('roommarks',JSON.stringify(MARKS));localStorage.setItem('roomkind',KIND);}catch(e){}}
+function syncRoles(){
+  for(var r in roles){var R=roles[r],mine=srcs.filter(function(s){return s.role===r;}),ids=mine.map(function(s){return s.id+'='+s.source;});
+    if(ids.join('|')!==R.key){R.key=ids.join('|');R.ids=mine.map(function(s){return s.id;});R.q={};R.ids.forEach(function(id){R.q[id]=[];});R.loud.reset();}
+    R.name=mine.map(function(s){return s.name;}).join(' + ');R.tag=mine.map(function(s){return s.tag;}).join(' + ');}
+}
+function onBlock(s,d){
+  var R=roles[s.role];if(!R||!R.q[s.id])return;
+  var q=R.q[s.id];q.push({p:d.p[0],pk:d.pk[0]});if(q.length>50)q.shift();
+  for(;;){var p=0,pk=0,i;for(i=0;i<R.ids.length;i++)if(!R.q[R.ids[i]].length)return;
+    for(i=0;i<R.ids.length;i++){var b=R.q[R.ids[i]].shift();p+=b.p;if(b.pk>pk)pk=b.pk;}
+    R.loud.add(R.ids.length===1?2*p:p,pk);}
+}
+function mkPanel(role,title,help){
+  var el=document.createElement('section');el.className='unit';el.hidden=true;el.setAttribute('aria-label',title);
+  el.innerHTML='<div class="head"><h2>'+title+'</h2><span class="model" data-k="src">--</span><span class="grow"></span>'+
+    '<label class="tog"><input type="checkbox" data-k="guide"> Guides</label><button class="quiet" data-k="reset" type="button">Start over</button></div>'+
+    '<div class="row"><span class="lcd big"><small>Right now</small><span data-k="now">--</span></span><span class="lcd big"><small>Whole run</small><span data-k="run">--</span></span>'+
+    '<span class="lcd big"><small>Peak</small><span data-k="pk">--</span></span><span class="tape" data-k="say" style="margin:0">listening</span></div>'+
+    '<div class="window"><canvas class="loud"></canvas></div>'+
+    (role==='room'?'<div class="row" style="margin:12px 0 0"><span class="silk">Happening now</span><button class="quiet" data-k="kspeech" type="button">Speech</button><button class="quiet" data-k="kmusic" type="button">Music</button><span class="grow"></span><button class="quiet" data-k="mark" type="button">This sounds right</button><button class="quiet" data-k="unmark" type="button">Clear this mark</button></div><div class="row" style="margin:8px 0 0"><span class="silk" data-k="marked"></span></div>':'')+
+    '<p class="tip" data-k="tip"></p><div class="key" data-k="help" style="margin-top:8px"><span>'+help+'</span></div>';
+  document.querySelector('main').insertBefore(el,document.getElementById('unitB'));
+  var P={el:el,role:role,cv:el.querySelector('canvas'),k:function(n){return el.querySelector('[data-k="'+n+'"]');}};
+  P.k('guide').checked=GUIDE;
+  P.k('guide').addEventListener('change',function(){GUIDE=this.checked;try{localStorage.setItem('guides',GUIDE?'1':'0');}catch(e){}panels.forEach(function(q){q.k('guide').checked=GUIDE;});});
+  P.k('reset').addEventListener('click',function(){roles[role].loud.reset();});
+  if(role==='room'){
+    P.k('mark').addEventListener('click',function(){var m=meterFor('room');if(m&&m.loud.short>-70){MARKS[KIND]=Math.round(m.loud.short*10)/10;saveMarks();}});
+    P.k('unmark').addEventListener('click',function(){MARKS[KIND]=null;saveMarks();});
+    ['speech','music'].forEach(function(kd){P.k('k'+kd).addEventListener('click',function(){KIND=kd;saveMarks();});});
+  }
+  return P;
+}
+var panels=[
+  mkPanel('stream','Stream loudness','This measures the source you marked "Stream" on a patch card below. LUFS is how loud the stream sounds to a listener. YouTube aims for about -14. Quieter than that sounds soft next to other videos; louder gets turned down by YouTube. "Right now" is the last 3 seconds. "Whole run" is the average since Start over, leaving out silent gaps: that is the number YouTube goes by.'),
+  mkPanel('room','Room level','This measures the source you marked "Room" on a patch card below: the signal sent to the room speakers, not the real volume in the seats (that also depends on the amplifiers and the room), so there is no universal right number. Speech and music sit at different levels, so each has its own mark. Pick Speech or Music for what is happening now, and when the room sounds right to you, press "This sounds right". The blue line remembers your speech spot and the orange line your music spot, and next time you can see if you are above or below it.')
+];
+function meterFor(role){var R=roles[role];return R.ids.length?{loud:R.loud,cfg:{name:R.name,tag:R.tag}}:null;}
+var ZONES=[[-99,-17,'quiet','#1fb6a6'],[-17,-15,'under','#f6d743'],[-15,-13,'target','#4fe07a'],[-13,99,'YouTube turns it down','#ff4d4d']];
+function drawPanel(P){
+  var m=meterFor(P.role);P.el.hidden=!m;if(!m)return;
+  var room=P.role==='room',lo=room?-60:-36,hi=room?-10:-6,per=room?1:2;
+  var l=m.loud,now=l.short,run=l.seconds()>=5?l.integrated():-200,pk=l.peak>0?20*Math.log10(l.peak):-200,hot=pk>-1;
+  P.k('src').textContent=m.cfg.name+' · '+m.cfg.tag;
+  P.k('now').textContent=now<-70?'--':now.toFixed(1)+' LUFS';
+  P.k('run').textContent=run<-70?'--':run.toFixed(1)+' LUFS';
+  P.k('pk').textContent=pk<-90?'--':pk.toFixed(1)+' dB';P.k('pk').style.color=hot?'#ff4d4d':'';
+  var say,tip='',d;
+  if(room){
+    var MARK=MARKS[KIND];
+    d=MARK===null||now<-70?null:now-MARK;
+    P.k('kspeech').setAttribute('aria-pressed',KIND==='speech'?'true':'false');P.k('kmusic').setAttribute('aria-pressed',KIND==='music'?'true':'false');
+    say=now<-70?'silent':MARK===null?'no '+KIND+' mark yet':Math.abs(d)<1.5?'at your '+KIND+' mark':d>0?d.toFixed(0)+' louder than your '+KIND+' mark':(-d).toFixed(0)+' quieter than your '+KIND+' mark';
+    P.k('marked').textContent='speech mark: '+(MARKS.speech===null?'not set':MARKS.speech.toFixed(1))+' · music mark: '+(MARKS.music===null?'not set':MARKS.music.toFixed(1));
+    tip=MARK===null?'No '+KIND+' mark saved yet. Get the room sounding right by ear during '+(KIND==='speech'?'someone speaking':'a song')+', then press "This sounds right".':d===null?'':Math.abs(d)<1.5?'The room is where you marked it for '+KIND+'.':d>0?'The room is about '+d.toFixed(0)+' louder than your '+KIND+' mark. If it also sounds loud to you, bring the main level down a little.':'The room is about '+(-d).toFixed(0)+' quieter than your '+KIND+' mark. Raise it only if it sounds too quiet in the seats.';
+  }else{
+    d=-14-run;
+    say=run<-70?(l.momentary<-60?'silent':'listening'):run<-17?'quiet for YouTube':run<-15?'a little under':run<=-13?'on target':'louder than needed';
+    tip=run<-70?'Waiting for a few seconds of sound.':Math.abs(d)<=1?'The stream is on YouTube’s target. Leave it.':d>0?'The stream is about '+d.toFixed(0)+' quieter than YouTube’s target. Raise the level of the stream mix about '+d.toFixed(0)+' dB (that mix only, not the microphones).':'The stream is about '+(-d).toFixed(0)+' louder than YouTube’s target. YouTube turns it down on its own, so nothing breaks; lowering the stream mix about '+(-d).toFixed(0)+' dB keeps more punch.';
+  }
+  if(hot)tip+=' Peaks are touching the top ('+pk.toFixed(1)+' dB): loud moments may distort.';
+  P.k('say').textContent=say;P.k('tip').textContent=tip;P.k('tip').hidden=!GUIDE||!tip;P.k('help').hidden=!GUIDE;
+  var cv=P.cv,dp=size(cv),g=cv.getContext('2d'),W=cv.width,H=cv.height,L=12*dp,R=12*dp,pw=W-L-R,n=(hi-lo)*per,cw=pw/n,gx=Math.max(1,Math.round(dp));
+  g.clearRect(0,0,W,H);
+  function X(val){return L+pw*(Math.max(lo,Math.min(hi,val))-lo)/(hi-lo);}
+  function zone(val){for(var z=0;z<ZONES.length;z++)if(val>=ZONES[z][0]&&val<ZONES[z][1])return ZONES[z];return ZONES[0];}
+  // Words above the bar. Each one that would run into its neighbour drops to its own row, so they never overlap.
+  var words=[],rowH=14*dp,rows=0;g.font=(11*dp)+'px '+v('--label');
+  if(GUIDE){
+    if(room)['speech','music'].forEach(function(kd){if(MARKS[kd]!==null)words.push({x:X(MARKS[kd]),t:kd.toUpperCase(),c:MCOL[kd]});});
+    else ZONES.forEach(function(z){words.push({x:(X(z[0])+X(z[1]))/2,t:z[2].toUpperCase(),c:z[3]});});
+    words.sort(function(p,q){return p.x-q.x;});var ends=[];
+    words.forEach(function(w){var half=g.measureText(w.t).width/2;w.lx=Math.max(L+half,Math.min(W-R-half,w.x));var r=0;while(r<ends.length&&ends[r]>w.lx-half-8*dp)r++;ends[r]=w.lx+half;w.row=r;});
+    rows=ends.length;
+  }
+  var want=(70+rows*14)+'px';if(cv.style.height!==want)cv.style.height=want; // taller window when labels stack, so the bar keeps its size (applies on the next redraw)
+  var T=8*dp+rows*rowH+(rows?4*dp:0),B=20*dp,ph=H-T-B;
+  g.textAlign='center';g.textBaseline='top';
+  words.forEach(function(w){g.fillStyle=w.c;g.fillText(w.t,w.lx,3*dp+w.row*rowH);});
+  if(!room&&GUIDE)ZONES.forEach(function(z){var a=X(z[0]),b=X(z[1]);g.fillStyle=z[3];g.fillRect(a+gx,T-5*dp,b-a-2*gx,2*dp);});
+  g.font=(10*dp)+'px '+v('--mono');
+  for(var i=0;i<n;i++){var val=lo+i/per,on=now>val;g.fillStyle=!on?v('--unlit'):room?'#1fb6a6':zone(val)[3];g.fillRect(Math.round(L+i*cw)+gx,T,Math.max(1,Math.round(cw)-2*gx),ph);}
+  if(room)['speech','music'].forEach(function(kd){if(MARKS[kd]===null)return;g.fillStyle=MCOL[kd];g.globalAlpha=kd===KIND?1:.55;g.fillRect(Math.round(X(MARKS[kd])-1.5*dp),T-4*dp,Math.max(2,Math.round(3*dp)),ph+8*dp);g.globalAlpha=1;});
+  if(run>-70){g.fillStyle=v('--silk');g.fillRect(Math.round(X(run)-1*dp),T-3*dp,Math.max(2,Math.round(2*dp)),ph+6*dp);}
+  g.textBaseline='top';
+  var step=room?4:2;while(pw/((hi-lo)/step)<34*dp)step*=2;
+  for(var a2=room?lo:-14-step*Math.floor((-14-lo)/step);a2<=hi;a2+=step){var tgt=!room&&a2===-14;g.fillStyle=tgt?'#4fe07a':v('--silk-dim');g.fillText(String(a2),X(a2),T+ph+6*dp);}
+}
+function drawLoud(){panels.forEach(drawPanel);}
+var tmp=document.createElement('canvas');tmp.width=GW;tmp.height=GN;
+function fall(cv,s,o){
+  var d=size(cv),g=cv.getContext('2d'),L=44*d,T=4*d,R=6*d,B=6*d,pw=cv.width-L-R,ph=cv.height-T-B;
+  g.clearRect(0,0,cv.width,cv.height);g.imageSmoothingEnabled=true;
+  if(!o)g.drawImage(s.gram,0,0,GW,GN,L,T,pw,ph);
+  else{g.fillStyle='#060807';g.fillRect(L,T,pw,ph);g.globalCompositeOperation='lighter';
+    [[s,'#2fe0cf'],[o,'#ff8a3c']].forEach(function(p){var x=tmp.getContext('2d');x.globalCompositeOperation='source-over';x.drawImage(p[0].mono,0,0);x.globalCompositeOperation='multiply';x.fillStyle=p[1];x.fillRect(0,0,GW,GN);g.drawImage(tmp,0,0,GW,GN,L,T,pw,ph);});
+    g.globalCompositeOperation='source-over';}
+  g.font=(10*d)+'px '+v('--mono');g.textAlign='right';g.textBaseline='middle';
+  [50,100,200,500,1000,2000,5000,10000].forEach(function(f){var y=T+ph*(1-Math.log(f/GLO)/Math.log(GHI/GLO));g.fillStyle=v('--silk-dim');g.fillText(f>=1000?(f/1000)+'k':String(f),L-7*d,y);g.fillStyle='rgba(217,212,199,.13)';g.fillRect(L,Math.round(y),pw,Math.max(1,Math.round(d)));});
+}
+/* Sound: jamix listens to the USB cable and sends the page the channels it shows. */
+function closeStreams(){streams.forEach(function(st){st.closed=true;st.ac.abort();try{st.node.disconnect();}catch(e){}st.taps.forEach(function(n){try{n.disconnect();}catch(e){}});});streams=[];}
+function rebuild(){
+  closeStreams();chips.textContent='';shares.textContent='';while(sel.options.length>1)sel.remove(1);sel.value='-1';srcs=[];cur=0;cmp=-1;
+  var col=colorsFor(state.slots),by={};
+  state.slots.forEach(function(sl){if(!sl.audio)return;(by[sl.device]=by[sl.device]||[]).push(sl);});
+  Object.keys(by).forEach(function(dev){openStream(dev,by[dev],col);});
+  syncRoles();
+}
+function openStream(dev,sls,col){
+  var n=sls.length,node=new AudioWorkletNode(ctx,'feed',{numberOfInputs:0,numberOfOutputs:1,outputChannelCount:[n],processorOptions:{channels:n}});
+  var split=ctx.createChannelSplitter(n),st={ac:null,node:node,taps:[split],closed:false};
+  node.connect(split);node.connect(silent);
+  sls.forEach(function(sl,i){
+    var an=ctx.createAnalyser();an.fftSize=8192;an.smoothingTimeConstant=0.35;an.minDecibels=-130;an.maxDecibels=0;split.connect(an,i);st.taps.push(an);
+    var s=addSource(sl,an,col[sl.id]);
+    if(loudOK){var ln=new AudioWorkletNode(ctx,'lufs',{numberOfInputs:1,numberOfOutputs:0,channelCount:1,channelCountMode:'explicit',channelInterpretation:'discrete'});split.connect(ln,i);ln.port.onmessage=function(e){onBlock(s,e.data);};st.taps.push(ln);}
+  });
+  streams.push(st);
+  (function listen(){
+    if(st.closed)return;
+    st.ac=new AbortController();
+    var again=function(msg){if(st.closed)return;if(msg)statusE.textContent=msg;setTimeout(listen,2000);};
+    fetch('/api/audio?device='+encodeURIComponent(dev)+'&ch='+sls.map(function(sl){return sl.index;}).join(','),{signal:st.ac.signal,cache:'no-store'}).then(function(r){
+      if(!r.ok)return r.text().then(function(t){again(t.trim()||'could not listen');});
+      var rate=parseInt(r.headers.get('X-Rate'),10);
+      if(rate&&rate!==ctx.sampleRate&&rateTries<2){rateTries++;wantRate=rate;return restartAudio();} // the console runs at another rate: match it
+      var rd=r.body.getReader(),left=new Uint8Array(0),fb=2*n;
+      return (function pump(){return rd.read().then(function(x){
+        if(x.done){again('the sound stopped, trying again');return;}
+        var buf=x.value;if(left.length){var j=new Uint8Array(left.length+buf.length);j.set(left);j.set(buf,left.length);buf=j;}
+        var frames=Math.floor(buf.length/fb);
+        if(frames){var dv=new DataView(buf.buffer,buf.byteOffset,frames*fb),out=[],tr=[];
+          for(var c=0;c<n;c++){var a=new Float32Array(frames);for(var i=0;i<frames;i++)a[i]=dv.getInt16((i*n+c)*2,true)/32768;out.push(a);tr.push(a.buffer);}
+          node.port.postMessage(out,tr);}
+        left=buf.slice(frames*fb);return pump();});})();
+    }).catch(function(e){if(e.name!=='AbortError')again('lost the sound, trying again');});
+  })();
+}
+function makeContext(){
+  ctx=new AudioContext({latencyHint:'playback',sampleRate:wantRate});
+  silent=ctx.createGain();silent.gain.value=0;silent.connect(ctx.destination); // keeps the graph running; nothing is played out loud
+  loudOK=false;
+  return ctx.audioWorklet.addModule('feed.js').then(function(){return ctx.audioWorklet.addModule('lufs.js').then(function(){loudOK=true;}).catch(function(e){console.warn('loudness',e);});}).then(function(){return ctx.resume();});
+}
+function restartAudio(){closeStreams();var old=ctx;ctx=null;return old.close().then(makeContext).then(function(){sig='';return refresh();});}
+
+/* Patch cards */
+var picked=null,patchKey='',busy=false,gen=0; // gen: a state answer that was asked for before a change went through is stale, and is dropped
+function setConfig(change){var c=JSON.parse(JSON.stringify(state.config));c.roles=c.roles||{};change(c);return api('/api/config',c).then(function(st){gen++;apply(st);}).catch(function(e){statusE.textContent=e.message;});}
+function doPatch(usb,source){
+  if(busy)return;busy=true;statusE.textContent='changing USB '+usb+'...';
+  api('/api/patch',{usb:usb,source:source}).then(function(st){gen++;picked=null;apply(st);setStatus();}).catch(function(e){statusE.textContent=e.message;}).then(function(){busy=false;});
+}
+document.getElementById('putback').addEventListener('click',function(){api('/api/restore',{}).then(function(st){gen++;apply(st);}).catch(function(e){statusE.textContent=e.message;});});
+document.getElementById('srcfind').addEventListener('input',function(){patchKey='';drawPatch();});
+document.getElementById('addsel').addEventListener('change',function(){
+  var val=this.value;this.value='';if(!val)return;
+  setConfig(function(c){if(val.indexOf('usb:')===0)c.watch.push(parseInt(val.slice(4),10));else c.extra.push(val.slice(4));});
+});
+function drawPatch(){
+  var st=state,find=document.getElementById('srcfind').value.trim().toLowerCase();
+  var key=JSON.stringify([st.slots,st.sources.length&&st.sources,st.canPatch,st.mode,st.console,st.consoleError,st.audioError,st.changed,st.usb,st.devices,picked,find]);
+  if(key===patchKey)return;patchKey=key;
+  var note=document.getElementById('patchnote');note.className='note';
+  if(st.audioError){note.textContent=st.audioError;note.className='note warn';}
+  else if(!st.console){note.textContent=st.consoleError?'The console is not answering ('+st.consoleError+'). The cards show USB channel numbers until it does.':'No console is connected, so the cards show USB channel numbers instead of names. Run "jamix setup" to connect one.';note.className='note warn';}
+  else if(st.mode!=='full')note.textContent='Look-only mode: you can see what each USB channel carries, but not change it. To change sources from here, stop the analyzer, run "jamix mode full", and start it again.';
+  else note.textContent='Drag a source onto an unlocked card, or click a source and then a card. Unlock only USB channels that nothing else on this computer uses: if your streaming or recording software takes its sound from a USB channel, leave that one locked.';
+  document.getElementById('putback').hidden=!st.changed;
+  var col=colorsFor(st.slots),box=document.getElementById('slots');box.textContent='';
+  st.slots.forEach(function(sl){
+    var can=st.canPatch&&sl.open&&sl.usb,c=el('div','slot'+(can?' can':''));c.style.setProperty('--c',col[sl.id]);
+    c.appendChild(el('small',null,tagOf(sl)+(sl.usb?(sl.open?' · unlocked':' · locked'):'')));c.appendChild(el('b',null,sl.name));c.appendChild(el('em',null,sl.sub+(sl.audio?'':' · this computer cannot hear it')));
+    var ctl=el('div','ctl'),rs=el('select');rs.setAttribute('aria-label','Use '+sl.name+' for');
+    [['','Just show it'],['stream','Stream loudness'],['room','Room level']].forEach(function(o){var op=el('option',null,o[1]);op.value=o[0];rs.appendChild(op);});rs.value=sl.role||'';
+    rs.addEventListener('change',function(){var val=rs.value;setConfig(function(cf){if(val)cf.roles[sl.id]=val;else delete cf.roles[sl.id];});});ctl.appendChild(rs);
+    if(sl.usb){var lk=el('button','mini'+(sl.open?' on':''),sl.open?'Lock':'Unlock');lk.type='button';
+      lk.addEventListener('click',function(){
+        if(!sl.open&&!window.confirm('Unlock USB '+sl.usb+'?\n\nAfter this, the analyzer page can change which console signal USB '+sl.usb+' carries. Do this only if no other program on this computer (streaming or recording software) takes its sound from USB '+sl.usb+'.'))return;
+        setConfig(function(cf){cf.open=cf.open.filter(function(n){return n!==sl.usb;});if(!sl.open)cf.open.push(sl.usb);});});ctl.appendChild(lk);}
+    var rm=el('button','mini','Hide');rm.type='button';rm.addEventListener('click',function(){setConfig(function(cf){if(sl.usb){cf.watch=cf.watch.filter(function(n){return n!==sl.usb;});cf.open=cf.open.filter(function(n){return n!==sl.usb;});}else cf.extra=cf.extra.filter(function(d){return d!==sl.device;});delete cf.roles[sl.id];});});ctl.appendChild(rm);
+    c.appendChild(ctl);
+    if(can){
+      c.addEventListener('dragover',function(e){e.preventDefault();c.classList.add('over');});
+      c.addEventListener('dragleave',function(){c.classList.remove('over');});
+      c.addEventListener('drop',function(e){e.preventDefault();c.classList.remove('over');var id=e.dataTransfer.getData('text/plain');if(id)doPatch(sl.usb,id);});
+      c.addEventListener('click',function(e){if(picked&&!e.target.closest('.ctl'))doPatch(sl.usb,picked);});
+    }
+    box.appendChild(c);
+  });
+  var add=document.getElementById('addsel'),shown={};add.textContent='';st.slots.forEach(function(sl){shown[sl.usb?'usb:'+sl.usb:'dev:'+sl.device]=1;});
+  var first=el('option',null,'Choose...');first.value='';add.appendChild(first);
+  st.usb.forEach(function(n){if(!shown['usb:'+n]){var o=el('option',null,'USB '+n);o.value='usb:'+n;add.appendChild(o);}});
+  st.devices.forEach(function(d){if(!shown['dev:'+d]){var o=el('option',null,d+' (not from the console)');o.value='dev:'+d;add.appendChild(o);}});
+  add.parentNode.hidden=add.options.length<2;
+  var wrap=document.getElementById('srcwrap'),list=document.getElementById('srclist');wrap.hidden=!st.sources.length;list.textContent='';
+  var kinds=[],by={};st.sources.forEach(function(s){if(find&&(s.name+' '+s.sub).toLowerCase().indexOf(find)<0)return;if(!by[s.kind]){by[s.kind]=[];kinds.push(s.kind);}by[s.kind].push(s);});
+  kinds.forEach(function(k){
+    list.appendChild(el('div','silk',k));var row=el('div','srcs');
+    by[k].forEach(function(s){
+      var b=el('button','src'+(picked===s.id?' sel':''));b.type='button';b.style.setProperty('--c',CCOL[s.color]||'#d9d4c7');b.appendChild(document.createTextNode(s.name));b.appendChild(el('small',null,s.sub));
+      if(st.canPatch){b.draggable=true;b.addEventListener('dragstart',function(e){e.dataTransfer.setData('text/plain',s.id);e.dataTransfer.effectAllowed='copy';});
+        b.addEventListener('click',function(){picked=picked===s.id?null:s.id;patchKey='';drawPatch();});}
+      row.appendChild(b);});
+    list.appendChild(row);});
+}
+function setStatus(){
+  if(!ctx)return;
+  var heard=srcs.length;
+  statusE.textContent=heard?heard+' source'+(heard===1?'':'s')+' · '+Math.round(ctx.sampleRate/100)/10+' kHz':(state.audioError?'no sound from the console on this computer':'nothing to show: add an input under Patch');
+}
+function apply(st){
+  state=st;document.getElementById('consolename').textContent='Live'+(st.console?' · '+st.console:'')+(st.demo?' · test tones':'');
+  var s2=st.slots.filter(function(a){return a.audio;}).map(function(a){return a.id+'@'+a.device+'#'+a.index;}).join('|');
+  if(ctx&&s2!==sig){sig=s2;rebuild();setStatus();}
+  var col=colorsFor(st.slots);srcs.forEach(function(s){for(var i=0;i<st.slots.length;i++)if(st.slots[i].id===s.id)update(s,st.slots[i],col[s.id]);});
+  syncRoles();drawPatch();
+}
+function refresh(){var g=gen;return api('/api/state').then(function(st){if(g===gen)apply(st);});}
+function start(){
+  makeContext().then(refresh).then(function(){
+    setStatus();document.getElementById('start').style.display='none';liveE.classList.add('on');liveE.querySelector('span').textContent='Live';
+    if(!running){running=true;var last=0;var tick=function(ts){if(ts-last>1000/FPS){last=ts;try{if(srcs.length)draw();}catch(e){statusE.textContent='error: '+e.message;}}requestAnimationFrame(tick);};requestAnimationFrame(tick);}
+  }).catch(function(e){statusE.textContent='could not start: '+e.message;});
+}
+document.getElementById('start').addEventListener('click',start);
+refresh().catch(function(e){statusE.textContent='jamix is not answering: '+e.message;});
+setInterval(function(){refresh().catch(function(){});},2000);
+})();
+</script>
+</body>
+</html>

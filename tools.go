@@ -28,7 +28,8 @@ type Server struct {
 	Address string // console address, may be empty until discover is used
 	FFmpeg  string
 
-	NativePort int // the console's native-protocol port; 0 means the usual 2222
+	NativePort int                          // the console's native-protocol port; 0 means the usual 2222
+	liveArgs   func(device string) []string // tests swap the live-listening command
 
 	mu      sync.Mutex
 	console *Console

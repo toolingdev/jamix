@@ -38,6 +38,8 @@ The person then has to restart the AI app so it loads jamix.
 
 After the restart, call the `status` tool, then the `playbook` tool, and follow the playbook. A good first answer for the person: which console you see, what is muted, and which channel is which.
 
+Tell the person about the live analyzer too: running `jamix analyzer` in the jamix folder opens a page in their browser that shows the console's sound, stream loudness and room level. It is theirs to look at; you do not need it for your tools.
+
 ## Modes
 
 jamix starts in **readonly**: you can look and listen, and nothing on the console can change. Leave it there until the person asks for changes.

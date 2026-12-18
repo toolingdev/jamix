@@ -11,7 +11,7 @@ jamix is a small program that sits between an AI agent (Claude, or anything else
 
 It was built at a small church, for volunteers who are not audio engineers. You say what you hear ("the pastor sounds thin on the stream"), the agent finds the cause and fixes it, and tells you what it did in plain words.
 
-> **Status: early (0.2.0).** It was built from one console, a full-size WING on firmware 3.1.2. On that console, reading, console copies and recording have been run; making changes, scene recall and the `meters` tool have only been run against a simulated console so far. Start in read-only mode, try it at a rehearsal, and do not rely on it in a live service until you have seen it behave on your console. Not affiliated with Behringer or Music Tribe.
+> **Status: early (0.3.0).** It was built from one console, a full-size WING on firmware 3.1.2. On that console, reading, console copies and recording have been run; making changes, scene recall, the `meters` tool and the live analyzer's sound and patching have only been run against a simulated console and test tones so far. Start in read-only mode, try it at a rehearsal, and do not rely on it in a live service until you have seen it behave on your console. Not affiliated with Behringer or Music Tribe.
 
 ## Safety first
 
@@ -68,6 +68,31 @@ jamix mode readonly
 
 On the console, Setup, Remote must allow OSC, and "OSC read only" must be off for changes to work. jamix tells you if the console is ignoring it.
 
+### The live analyzer
+
+jamix also has a page you look at yourself, with no AI involved. Open a terminal in the jamix folder and run:
+
+```
+jamix analyzer
+```
+
+It opens in your browser (dark, works with no internet) and shows the sound coming down the console's USB cable:
+
+- **All sources together:** how loud each part of the range is, coloured by who is making it, so you can see two sources piling up.
+- **One source at a time:** its level, its tone, and a waterfall; lay a second source over it to compare.
+- **Stream loudness:** LUFS for the mix you send to your stream, with optional guides that say in plain words whether it is quiet, on target or louder than needed for YouTube, and by how much.
+- **Room level:** the signal sent to the room speakers. There is no universal right number for a room, so you press "This sounds right" when it does, once for speech and once for music, and afterwards the page shows whether you are above or below your own mark.
+- **Patch:** one card per USB channel, named with the names on your console. In full mode you can drag a channel or a mix onto a card to listen to something else.
+
+About the patch cards:
+
+- Dropping a source on a card only changes which signal the console copies down the USB cable to that channel. It does not change what the room or any mix hears.
+- Every card starts locked. Unlock only USB channels nothing else uses: if your streaming or recording software takes its sound from a USB channel, leave that one locked.
+- In read-only mode the cards show what each channel carries and nothing can be changed.
+- Every change goes in `changes.log`, and "Put back how it was" restores what the channels carried when the analyzer started.
+
+The page is only offered to the computer jamix runs on (`127.0.0.1`), because it carries live sound from the room. To try it with nothing plugged in: `jamix analyzer --demo`.
+
 ### Building it yourself
 
 Go 1.24 or newer, no other dependencies: `go build -o jamix .`, then `jamix setup`.
@@ -99,6 +124,7 @@ recordings/   WAV files from the record tool
 snapshots/    snapshot files it built, and the "frame" you give it
 changes.log   every change and refusal
 settings.json the console address and mode that setup saved
+analyzer.json what you chose on the analyzer page (which USB channels, which are unlocked)
 ```
 
 To build snapshots, first save any snapshot from your own console (WING Edit: Library, Save) and put the `.snap` file in `snapshots/`. jamix uses it as the frame so the file matches your console and firmware.
@@ -106,7 +132,8 @@ To build snapshots, first save any snapshot from your own console (WING Edit: Li
 ## What it does not do
 
 - It cannot hear the room. Room level is your call, by ear.
-- `meters` gives levels for a few seconds, not a continuous display.
+- The agent's `meters` tool gives levels for a few seconds. For a continuous display, use the analyzer page.
+- The analyzer shows the signal sent to the room, not the volume in the seats.
 - No other consoles yet (X32, M32).
 - It does not mix on its own. It works with a person at the desk.
 
